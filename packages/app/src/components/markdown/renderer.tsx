@@ -17,6 +17,7 @@ import type { Theme } from "@/styles/theme";
 import { isWeb } from "@/constants/platform";
 import { density, resolveDensity } from "@/styles/density";
 import { MarkdownBlockStack } from "./block-stack";
+import { useOpenConversationImage } from "./conversation-image-preview";
 import { LinkMenu, useLinkMenuLongPress, type LinkMenuSubject } from "./link-menu";
 import { WEB_RENDERERS } from "./renderers";
 import { createMarkdownStyles } from "./styles";
@@ -57,6 +58,7 @@ function pickMarkdownStyle(compact: boolean, muted: boolean) {
 }
 
 export interface MarkdownRendererProps extends MarkdownImageContext {
+  imageOccurrence?: string;
   text: string;
   compact?: boolean;
   /** Muted text colour. Compact surfaces only. */
@@ -81,7 +83,8 @@ export const MarkdownRenderer = memo(function MarkdownRenderer(props: MarkdownRe
   const [split] = useState(createStreamingMarkdownSplitter);
   const [stabilizeTail] = useState(() => createStreamingMarkdownStabilizer().stabilize);
   // Head and tail are one message: an image keeps its acquisition when its block moves into the head.
-  const imageOccurrence = useId();
+  const mountedOccurrence = useId();
+  const imageOccurrence = props.imageOccurrence ?? mountedOccurrence;
   const Part = props.agentCommands ? CommandMarkdownPart : MarkdownPart;
   const { head, tail } = props.streaming ? split(props.text) : { head: [], tail: "" };
   // Without a head, the whole message is the first part.
@@ -243,8 +246,9 @@ const MarkdownPart = memo(function MarkdownPart({
     if (!inspection || !workspace) return null;
     return { kind: "path", source: link.source, inspection, workspace };
   });
+  const openImage = useOpenConversationImage() ?? setImage;
   const pressImage = useStableEvent(({ url }: { url: string }) => {
-    if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
+    if (url !== PENDING_MARKDOWN_IMAGE) openImage({ type: "uri", uri: url });
   });
   const closeImage = useStableEvent(() => setImage(null));
   const segments = useMemo(

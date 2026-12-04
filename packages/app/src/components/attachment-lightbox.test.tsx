@@ -5,6 +5,10 @@ import { JSDOM } from "jsdom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentMetadata } from "@/attachments/types";
 import type { AttachmentPreviewUrl } from "@/attachments/use-attachment-preview-url";
+import {
+  ConversationImagePreview,
+  useOpenConversationImage,
+} from "./markdown/conversation-image-preview";
 import { AttachmentLightbox, type ImageLightboxSource } from "./attachment-lightbox";
 
 const { theme, imageMetadata, useAttachmentPreviewUrlMock } = vi.hoisted(() => {
@@ -259,4 +263,32 @@ describe("AttachmentLightbox", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("keeps an opened conversation image available after its source row leaves the timeline", () => {
+  function ImageRow() {
+    const open = useOpenConversationImage();
+    const handleOpen = React.useCallback(
+      () => open?.({ type: "uri", uri: "file:///generated.png" }),
+      [open],
+    );
+    return (
+      <button type="button" data-testid="row" onClick={handleOpen}>
+        Image
+      </button>
+    );
+  }
+
+  render(
+    <ConversationImagePreview>
+      <ImageRow />
+    </ConversationImagePreview>,
+  );
+  click(queryByTestId("row")!);
+  render(<ConversationImagePreview>{null}</ConversationImagePreview>);
+  expect(queryByTestId("attachment-lightbox-image")?.getAttribute("data-source")).toBe(
+    "file:///generated.png",
+  );
+  click(queryByTestId("attachment-lightbox-close")!);
+  expect(queryByTestId("attachment-lightbox-image")).toBeNull();
 });

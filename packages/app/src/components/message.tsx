@@ -85,6 +85,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Platform,
   Pressable,
   StyleProp,
   Text,
@@ -1146,6 +1147,7 @@ export const AssistantMessage = memo(function AssistantMessage({
     >
       <MarkdownRenderer
         text={revealedMessage}
+        imageOccurrence={Platform.OS === "android" ? occurrenceKey : undefined}
         agentCommands
         streaming={phase !== "complete" || revealedMessage.length < renderedMessage.text.length}
         client={client}

@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image } from "expo-image";
-import { View, type StyleProp, type ViewStyle } from "react-native";
+import { ToastAndroid, View, type StyleProp, type ViewStyle } from "react-native";
+import { Download } from "lucide-react-native";
+import { useTranslation } from "react-i18next";
+import { savePreviewToGallery } from "@/native/gallery";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
 import type { ViewportFitOptions, ViewportSize } from "./geometry";
 import { measureImage } from "./image-size";
@@ -45,6 +48,33 @@ export function ZoomableImage({
   const [paintedUri, setPaintedUri] = useState<string | null>(null);
   const handleLoad = useCallback(() => setPaintedUri(uri), [uri]);
 
+  const { t } = useTranslation();
+  const saving = useRef(false);
+  const imageActions = useMemo(() => {
+    const save = savePreviewToGallery;
+    if (!save) return actions;
+    return [
+      {
+        icon: Download,
+        label: t("workspace.fileActions.download"),
+        testID: `${testID}-download`,
+        onPress: async () => {
+          if (saving.current) return;
+          saving.current = true;
+          try {
+            await save(uri);
+            ToastAndroid.show(t("common.states.downloadComplete"), ToastAndroid.SHORT);
+          } catch {
+            ToastAndroid.show(t("downloads.failed"), ToastAndroid.LONG);
+          } finally {
+            saving.current = false;
+          }
+        },
+      },
+      ...(actions ?? []),
+    ];
+  }, [actions, t, testID, uri]);
+
   useEffect(() => {
     if (contentSize) return;
     let active = true;
@@ -71,7 +101,7 @@ export function ZoomableImage({
   return (
     <ZoomableViewport
       accessibilityLabel={accessibilityLabel}
-      actions={actions}
+      actions={imageActions}
       contentSize={resolvedSize}
       fit={fit}
       maxScale={maxScale}

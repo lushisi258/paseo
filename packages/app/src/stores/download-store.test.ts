@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as Sharing from "expo-sharing";
+import * as gallery from "@/native/gallery";
 import { defaultHostAppearance } from "@/hosts/appearance";
 import { i18n } from "@/i18n/i18next";
 import {
@@ -118,6 +120,44 @@ async function startDownload(input: StartInput): Promise<Download | undefined> {
 describe("download store transport selection", () => {
   beforeEach(() => {
     useDownloadStore.setState({ downloads: new Map(), activeDownloadId: null });
+  });
+
+  it("finishes a native media download only after gallery publication, without opening sharing", async () => {
+    const published = Promise.withResolvers<boolean>();
+    const save = vi.spyOn(gallery, "saveFileToGallery").mockReturnValue(published.promise);
+    const share = vi.spyOn(Sharing, "isAvailableAsync");
+    try {
+      const pending = useDownloadStore.getState().startDownload({
+        serverId: "srv_remote",
+        scopeId: "workspace-1",
+        fileName: "clip.mp4",
+        path: "clip.mp4",
+        daemonProfile: profileWith([relayConnection]),
+        activeConnectionId: relayConnection.id,
+        requestFileDownloadToken: async () => ({
+          token: "tok",
+          fileName: "clip.mp4",
+          mimeType: "video/mp4",
+          size: FILE_BYTES.length,
+          error: null,
+        }),
+        readFile: async () => ({ bytes: FILE_BYTES, size: FILE_BYTES.length }),
+        saveFile: async () => "file:///cache/clip.mp4",
+      });
+      await vi.waitFor(() =>
+        expect(save).toHaveBeenCalledWith("file:///cache/clip.mp4", "clip.mp4", "video/mp4"),
+      );
+      const state = useDownloadStore.getState();
+      const id = state.activeDownloadId!;
+      expect(state.downloads.get(id)?.status).toBe("downloading");
+      published.resolve(true);
+      await pending;
+      expect(useDownloadStore.getState().downloads.get(id)?.status).toBe("complete");
+      expect(share).not.toHaveBeenCalled();
+    } finally {
+      save.mockRestore();
+      share.mockRestore();
+    }
   });
 
   it("downloads over the session when the active connection is the relay", async () => {

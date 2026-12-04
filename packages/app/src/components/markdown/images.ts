@@ -87,10 +87,11 @@ export function useMarkdownSource(
   const results = useFetchQueries(
     acquisitions.map((acquisition, index) => ({
       queryKey: ["markdownImage", acquisition?.key ?? sources[index]],
-      // A host that hasn't connected yet has no client. Its images stay pending until it does: the
-      // key doesn't change when the client arrives, so a read that already failed would not run
-      // again. Markdown with no host has no client to wait for and falls back to its alt text.
-      enabled: acquisition !== null && (context.client != null || !context.serverId),
+      // A remounted row can use its local snapshot while the host reconnects. For uncached files,
+      // wait for a client before querying so a failed read doesn't persist after reconnection.
+      enabled:
+        acquisition !== null &&
+        (context.client != null || !context.serverId || urls.peek(acquisition.key) !== undefined),
       immutableWhen: () => true,
       dataShape: "value",
       gcTime: 0,

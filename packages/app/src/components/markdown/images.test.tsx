@@ -66,6 +66,7 @@ function renderMarkdownSource(
   text: string,
   initialProps: MarkdownImageContext,
   options?: Parameters<typeof useMarkdownSource>[2],
+  occurrence?: string,
 ) {
   // No retries: a failed read settles at once. For a host's Markdown this is the state once the
   // retries have run out on a host that is slow to connect.
@@ -74,7 +75,7 @@ function renderMarkdownSource(
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   const rendered = renderHook(
-    (props: MarkdownImageContext) => useMarkdownSource(text, props, options),
+    (props: MarkdownImageContext) => useMarkdownSource(text, props, options, occurrence),
     {
       wrapper,
       initialProps,
@@ -139,4 +140,17 @@ it("never calls client.readFile for UNC, remote file URI, or Windows device path
     expect(result.current.markdown).toBe("Unc SlashUnc Remote Pipe");
   });
   expect(files.reads).toEqual([]);
+});
+
+it("reuses a generated image when a conversation row remounts with the host disconnected", async () => {
+  const text = "![Image](file:///tmp/generated.png)";
+  const host = { serverId: "saved-preview", workspaceRoot: "/repo" };
+  const files = createHostFiles();
+  const first = renderMarkdownSource(text, { ...host, client: files }, {}, "agent:message");
+  await waitFor(() => expect(first.result.current.imageSources["blob:chart"]).toBeDefined());
+  first.unmount();
+
+  const second = renderMarkdownSource(text, host, {}, "agent:message");
+  await waitFor(() => expect(second.result.current.imageSources["blob:chart"]).toBeDefined());
+  expect(files.reads).toHaveLength(1);
 });

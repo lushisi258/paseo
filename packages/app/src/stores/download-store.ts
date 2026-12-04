@@ -1,9 +1,11 @@
 import { create } from "zustand";
+import { Platform } from "react-native";
 import { File as FSFile, Paths } from "expo-file-system";
 import * as LegacyFileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import type { HostProfile } from "@/types/host-connection";
 import { buildDaemonWebSocketUrl } from "@/utils/daemon-endpoints";
+import { saveFileToGallery } from "@/native/gallery";
 import { isWeb } from "@/constants/platform";
 import { i18n } from "@/i18n/i18next";
 
@@ -103,6 +105,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       activeDownloadId: id,
     }));
 
+    let temporaryUri: string | null = null;
     try {
       const tokenResponse = await requestFileDownloadToken(path);
       if (tokenResponse.error || !tokenResponse.token) {
@@ -110,6 +113,17 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
       }
 
       const resolvedFileName = tokenResponse.fileName ?? fileName;
+      const finishDownload = async (uri: string | null) => {
+        temporaryUri = uri;
+        const savedToGallery =
+          uri !== null && (await saveFileToGallery(uri, resolvedFileName, tokenResponse.mimeType));
+        get().completeDownload(id);
+        if (uri && !savedToGallery) {
+          // A sharing target can still be reading the cached file when its sheet closes.
+          temporaryUri = null;
+          await shareSavedFile(uri, tokenResponse.mimeType, resolvedFileName);
+        }
+      };
       const downloadTarget = resolveDaemonDownloadTarget(daemonProfile, activeConnectionId);
       if (!downloadTarget) {
         // Relay, SSH, socket and pipe hosts have no HTTP endpoint: read the file over the
@@ -135,10 +149,7 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
           fileName: resolvedFileName,
           mimeType: tokenResponse.mimeType,
         });
-        get().completeDownload(id);
-        if (savedUri !== null) {
-          await shareSavedFile(savedUri, tokenResponse.mimeType, resolvedFileName);
-        }
+        await finishDownload(savedUri);
         return;
       }
       if (!downloadTarget.baseUrl) {
@@ -156,6 +167,11 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
 
       const downloadStartTime = Date.now();
       const targetFile = resolveDownloadTargetFile(resolvedFileName);
+      if (Platform.OS === "android") {
+        // Reserve the staging file so simultaneous gallery downloads never copy each other's bytes.
+        targetFile.create();
+        temporaryUri = targetFile.uri;
+      }
       const downloadResumable = LegacyFileSystem.createDownloadResumable(
         downloadUrl,
         targetFile.uri,
@@ -186,17 +202,15 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
         },
       );
 
-      const result = await downloadResumable.downloadAsync();
-      if (!result) {
-        throw new Error(i18n.t("downloads.cancelled"));
-      }
-
-      get().completeDownload(id);
-
-      await shareSavedFile(result.uri, tokenResponse.mimeType, resolvedFileName);
+      const result = requireDownloadResult(await downloadResumable.downloadAsync());
+      await finishDownload(result.uri);
     } catch (error) {
       const message = error instanceof Error ? error.message : i18n.t("downloads.failed");
       get().failDownload(id, message);
+    } finally {
+      if (temporaryUri) {
+        await LegacyFileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch(() => {});
+      }
     }
   },
 
@@ -262,6 +276,14 @@ export const useDownloadStore = create<DownloadState>()((set, get) => ({
     });
   },
 }));
+
+function requireDownloadResult(result: LegacyFileSystem.FileSystemDownloadResult | undefined) {
+  if (!result) throw new Error(i18n.t("downloads.cancelled"));
+  if (Platform.OS === "android" && (result.status < 200 || result.status >= 300)) {
+    throw new Error(`${i18n.t("downloads.failed")} (HTTP ${result.status})`);
+  }
+  return result;
+}
 
 function findMostRecentDownloadId(downloads: Map<string, Download>): string | null {
   let mostRecent: Download | null = null;
@@ -361,7 +383,7 @@ async function fetchDownload(fetchFile: typeof fetch, url: string): Promise<Blob
 
 /**
  * Saves bytes read over the session. Web and Electron hand them to the browser's download
- * manager and return `null`; native writes the file and returns its URI for the share sheet.
+ * manager and return `null`; native writes the file and returns its URI for export.
  */
 async function saveDownloadedBytes({
   bytes,

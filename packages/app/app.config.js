@@ -71,6 +71,11 @@ function resolveSecretFile(params) {
 }
 
 const variants = {
+  gallery: {
+    name: "Paseo",
+    packageId: "sh.paseo.gallery",
+    googleServicesFile: process.env.GOOGLE_SERVICES_FILE_GALLERY,
+  },
   production: {
     name: "Paseo",
     packageId: "sh.paseo",

@@ -1,3 +1,4 @@
+import { ConversationImagePreview } from "@/components/markdown/conversation-image-preview";
 import { ChatFind, ChatFindExpansion } from "@/agent-stream/chat-find";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import React, {
@@ -1204,7 +1205,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       () => [...effectiveStreamItems, ...(effectiveStreamHead ?? [])],
       [effectiveStreamItems, effectiveStreamHead],
     );
-    return (
+    const conversation = (
       <ChatFind
         agentId={agentId}
         serverId={resolvedServerId}
@@ -1267,6 +1268,13 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           </AssistantSelectionCopySurface>
         </ToolCallSheetProvider>
       </ChatFind>
+    );
+    return Platform.OS === "android" ? (
+      <ConversationImagePreview key={JSON.stringify([resolvedServerId, agentId])}>
+        {conversation}
+      </ConversationImagePreview>
+    ) : (
+      conversation
     );
   },
 );
