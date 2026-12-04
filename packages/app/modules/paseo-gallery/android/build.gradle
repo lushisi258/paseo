@@ -6,4 +6,7 @@ version = '0.1.0'
 
 android {
   namespace 'sh.paseo.media'
+  defaultConfig {
+    versionName project.version.toString()
+  }
 }
