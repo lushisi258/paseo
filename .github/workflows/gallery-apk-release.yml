@@ -56,7 +56,8 @@ jobs:
           java-version: "21"
 
       - name: Install native build tools
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
 
       - name: Install workspace dependencies
         run: node scripts/npm-retry.mjs ci --no-audit --no-fund
@@ -109,7 +110,8 @@ jobs:
           name: gallery-build
 
       - name: Install signing tools
-        run: sdkmanager 'build-tools;36.0.0'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
 
       - name: Verify package and sign with the gallery release key
         env:
